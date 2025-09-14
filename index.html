@@ -1,0 +1,957 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Typing Speed Test</title>
+    <style>
+      :root {
+        --bg-color: #2c2e31;
+        --font-color: #646669;
+        --main-color: #d1d0c5;
+        --incorrect-color: #ca4754;
+        --active-color: #fdd835; /* A bright color for active elements */
+        --key-bg: #4a4d50;
+        --key-highlight-bg: #fdd835;
+        --key-highlight-color: #2c2e31;
+      }
+
+      body {
+        background-color: var(--bg-color);
+        color: var(--main-color);
+        font-family: "Menlo", "Monaco", "Courier New", monospace;
+        font-size: 1.5rem;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        min-height: 100vh;
+        margin: 0;
+        padding: 1rem 0;
+        user-select: none;
+      }
+
+      .container {
+        text-align: center;
+        width: 90%;
+        max-width: 900px;
+        display: flex;
+        flex-direction: column;
+        gap: 1.5rem;
+      }
+
+      .settings,
+      .language-selection {
+        display: flex;
+        justify-content: center;
+        gap: 1rem;
+        flex-wrap: wrap;
+      }
+
+      .language-selection.hidden {
+        display: none;
+      }
+
+      .mode-selection {
+        display: flex;
+        justify-content: center;
+        gap: 1rem;
+        background-color: #323437;
+        padding: 0.5rem;
+        border-radius: 8px;
+      }
+
+      .options {
+        display: flex;
+        justify-content: center;
+        gap: 1.5rem;
+        flex-wrap: wrap;
+        color: var(--font-color);
+        font-size: 1rem;
+        transition: opacity 0.3s;
+      }
+
+      .options.disabled {
+        opacity: 0.3;
+        pointer-events: none;
+      }
+
+      .option-label {
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        transition: color 0.2s;
+      }
+
+      .option-label:hover {
+        color: var(--main-color);
+      }
+
+      .option-label input {
+        display: none; /* Hide default checkbox */
+      }
+
+      .custom-checkbox {
+        width: 1em;
+        height: 1em;
+        border: 2px solid var(--font-color);
+        border-radius: 3px;
+        display: inline-block;
+        position: relative;
+        transition: background-color 0.2s, border-color 0.2s;
+      }
+
+      .option-label input:checked + .custom-checkbox {
+        background-color: var(--active-color);
+        border-color: var(--active-color);
+      }
+
+      .custom-checkbox::after {
+        content: "✔";
+        font-size: 0.8em;
+        color: var(--bg-color);
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        opacity: 0;
+        transition: opacity 0.2s;
+      }
+
+      .option-label input:checked + .custom-checkbox::after {
+        opacity: 1;
+      }
+
+      .mode-btn,
+      .time-btn,
+      .lang-btn {
+        background: none;
+        border: none;
+        color: var(--font-color);
+        font-size: 1rem;
+        cursor: pointer;
+        padding: 0.5rem 1rem;
+        border-radius: 6px;
+        transition: color 0.2s, background-color 0.2s;
+      }
+
+      .mode-btn:hover,
+      .time-btn:hover,
+      .lang-btn:hover {
+        color: var(--main-color);
+      }
+
+      .mode-btn.active,
+      .time-btn.active,
+      .lang-btn.active {
+        color: var(--bg-color);
+        font-weight: bold;
+        background-color: var(--active-color);
+      }
+
+      .stats {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 2rem;
+        font-size: 2rem;
+        height: 40px; /* Reserve space to prevent layout shift */
+      }
+
+      #timer,
+      #wpm {
+        font-weight: bold;
+      }
+
+      #wpm {
+        display: none; /* Hidden until the test is over */
+      }
+
+      #text-display-container {
+        background-color: #323437;
+        padding: 1.5rem;
+        border-radius: 8px;
+        min-height: 150px; /* Reserve space */
+        display: flex;
+        justify-content: flex-start;
+        align-items: center;
+      }
+
+      #text-display {
+        line-height: 2.5rem;
+        letter-spacing: 1px;
+        filter: blur(0);
+        transition: filter 0.3s ease-in-out;
+        max-height: 150px;
+        overflow: hidden;
+        font-family: "Menlo", "Monaco", "Courier New", monospace;
+        text-align: left;
+        width: 100%;
+        scroll-behavior: smooth;
+        white-space: pre-wrap; /* FIX: Preserve indentation */
+      }
+
+      #text-display.blurred {
+        filter: blur(5px);
+      }
+
+      #text-display span {
+        color: var(--font-color);
+        position: relative;
+      }
+
+      /* FIX: Style for the visual 'Enter' key character */
+      #text-display span[data-char="\n"] {
+        color: var(--key-bg);
+      }
+
+      #text-display span.current::before {
+        content: "";
+        position: absolute;
+        bottom: -4px;
+        left: 0;
+        width: 100%;
+        height: 3px;
+        background-color: var(--main-color);
+        animation: blink 1s infinite;
+      }
+
+      @keyframes blink {
+        50% {
+          opacity: 0;
+        }
+      }
+
+      #text-display span.correct {
+        color: var(--main-color);
+      }
+
+      #text-display span.incorrect {
+        color: var(--incorrect-color);
+      }
+
+      #restart-button {
+        background-color: var(--main-color);
+        color: var(--bg-color);
+        border: none;
+        padding: 0.75rem 1.5rem;
+        font-size: 1.2rem;
+        border-radius: 8px;
+        cursor: pointer;
+        transition: background-color 0.2s;
+        align-self: center;
+      }
+
+      #restart-button:hover {
+        background-color: #a7a69f;
+      }
+
+      /* --- Keyboard Guide Styles --- */
+      #keyboard-container {
+        width: 100%;
+        max-width: 800px;
+        margin: 0 auto;
+        display: none; /* Hidden by default */
+      }
+
+      .keyboard {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        width: 100%;
+      }
+
+      .key-row {
+        display: flex;
+        justify-content: center;
+        gap: 8px;
+      }
+
+      .key {
+        background-color: var(--key-bg);
+        color: var(--main-color);
+        border-radius: 5px;
+        font-size: 0.8rem;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        transition: background-color 0.1s, color 0.1s;
+        height: 50px;
+        flex-grow: 1;
+      }
+      .key.highlight {
+        background-color: var(--key-highlight-bg);
+        color: var(--key-highlight-color);
+      }
+      .key.space {
+        flex-grow: 8;
+      }
+      .key.backspace {
+        flex-grow: 2.5;
+      }
+      .key.tab,
+      .key.caps,
+      .key.enter {
+        flex-grow: 2;
+      }
+      .key.shift {
+        flex-grow: 3;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <div class="mode-selection">
+        <button class="mode-btn active" data-mode="words">Words</button>
+        <button class="mode-btn" data-mode="code">Code</button>
+      </div>
+
+      <div class="settings">
+        <button class="time-btn" data-time="15">15s</button>
+        <button class="time-btn active" data-time="30">30s</button>
+        <button class="time-btn" data-time="60">60s</button>
+        <button class="time-btn" data-time="120">120s</button>
+      </div>
+
+      <div class="language-selection hidden">
+        <button class="lang-btn active" data-lang="all">All</button>
+        <button class="lang-btn" data-lang="pseudo">Pseudo</button>
+        <button class="lang-btn" data-lang="cpp">C++</button>
+        <button class="lang-btn" data-lang="java">Java</button>
+        <button class="lang-btn" data-lang="javascript">JS</button>
+        <button class="lang-btn" data-lang="python">Python</button>
+      </div>
+
+      <div class="options">
+        <label class="option-label">
+          <input type="checkbox" id="include-capitals" checked />
+          <span class="custom-checkbox"></span>
+          Capitals
+        </label>
+        <label class="option-label">
+          <input type="checkbox" id="include-numbers" />
+          <span class="custom-checkbox"></span>
+          Numbers
+        </label>
+        <label class="option-label">
+          <input type="checkbox" id="include-symbols" />
+          <span class="custom-checkbox"></span>
+          Symbols
+        </label>
+      </div>
+
+      <div class="stats">
+        <div id="timer">30</div>
+        <div id="wpm">WPM: 0</div>
+      </div>
+
+      <div id="text-display-container">
+        <div id="text-display"></div>
+      </div>
+
+      <div id="keyboard-container">
+        <!-- Keyboard structure will be injected here by JS -->
+      </div>
+
+      <button id="restart-button">Restart</button>
+    </div>
+
+    <script>
+      document.addEventListener("DOMContentLoaded", () => {
+        // --- DOM Elements ---
+        const textDisplayEl = document.getElementById("text-display");
+        const timerEl = document.getElementById("timer");
+        const wpmEl = document.getElementById("wpm");
+        const restartBtn = document.getElementById("restart-button");
+        const timeButtons = document.querySelectorAll(".time-btn");
+        const modeButtons = document.querySelectorAll(".mode-btn");
+        const langButtons = document.querySelectorAll(".lang-btn");
+        const optionsEl = document.querySelector(".options");
+        const langSelectionEl = document.querySelector(".language-selection");
+        const capitalsCheckbox = document.getElementById("include-capitals");
+        const numbersCheckbox = document.getElementById("include-numbers");
+        const symbolsCheckbox = document.getElementById("include-symbols");
+        const keyboardContainer = document.getElementById("keyboard-container");
+
+        // --- Local Data ---
+        const WORD_BANK =
+          "the of to and a in is it you that he was for on are with as I his they be at one have this from or had by hot but some what there we can out other were all your when up use word how said an each she which do their time if will way about many then them would write like so these her long make thing see him two has look more day could go come did number sound no most people my over know water than call first who may down side been now find any new work part take get place made live where after back little only round man year came show every good me give our under name very through just form much great think say help low line before turn cause same mean differ move right boy old too does tell sentence set three want air well also play small end put home read hand port large spell add even land here must big high such follow act why ask men change went light kind off need house picture try us again animal point mother world near build self earth father head stand own page should country found answer school grow study still learn plant cover food sun four between state keep eye never last let thought city tree cross since hard start might story saw far sea draw left late run don't while press close night real life few north open seem together next white children begin got walk example ease paper often always music those both mark book letter until mile river car feet care second group carry took rain eat room friend began idea fish mountain stop once base hear horse cut sure watch color face wood main enough plain girl usual young ready above ever red list though feel talk bird soon body dog family direct pose leave song measure door product black short numeral class wind question happen complete ship area half rock order fire south problem piece told knew pass farm top whole king size heard best hour better true during hundred five remember step early hold west ground interest reach fast verb sing listen six table travel less morning ten simple several vowel toward war lay against pattern slow center love person money serve appear road map science rule govern pull cold notice voice unit power town fine certain fly fall lead cry dark machine note wait plan figure star box noun field rest correct able pound done beauty drive stood contain front teach week final gave green oh quick develop ocean warm free minute strong special mind behind clear tail produce fact street inch multiply nothing course stay wheel full blue object decide surface deep moon island foot yet busy test record boat common gold possible plane stead dry wonder laugh thousand ago ran check game shape equate hot miss brought heat snow tire bring yes distant fill east paint language among grand ball".split(
+            " "
+          );
+        const PSEUDO_CODE_SNIPPETS = [
+          `FUNCTION find_max(array):\n  max = array[0]\n  FOR EACH element IN array:\n    IF element > max:\n      max = element\n  RETURN max`,
+          `PROCEDURE bubble_sort(list):\n  n = length of list\n  REPEAT\n    swapped = false\n    FOR i FROM 1 to n-1:\n      IF list[i-1] > list[i]:\n        swap(list[i-1], list[i])\n        swapped = true\n  UNTIL NOT swapped`,
+          `FUNCTION factorial(n):\n  IF n == 0:\n    RETURN 1\n  ELSE:\n    RETURN n * factorial(n - 1)`,
+          `FUNCTION binary_search(array, target):\n  low = 0\n  high = length of array - 1\n  WHILE low <= high:\n    mid = (low + high) / 2\n    IF array[mid] == target:\n      RETURN mid\n    ELSE IF array[mid] < target:\n      low = mid + 1\n    ELSE:\n      high = mid - 1\n  RETURN -1`,
+          `PROCEDURE quick_sort(array, low, high):\n  IF low < high:\n    pivot_index = partition(array, low, high)\n    quick_sort(array, low, pivot_index - 1)\n    quick_sort(array, pivot_index + 1, high)`,
+          `DATA_STRUCTURE Node:\n  value\n  next_node\n\nPROCEDURE insert_node(head, value):\n  new_node = new Node(value)\n  new_node.next_node = head\n  RETURN new_node`,
+          `FUNCTION fibonacci(n):\n  a = 0, b = 1\n  FOR i FROM 0 to n-1:\n    a, b = b, a + b\n  RETURN a`,
+        ];
+        const CODE_SNIPPETS = {
+          cpp: [
+            `#include <iostream>\n\nint main() {\n    std::cout << "Hello, World!";\n    return 0;\n}`,
+            `#include <vector>\n\nvoid sort(std::vector<int>& arr) {\n    for (size_t i = 0; i < arr.size(); ++i) {\n        for (size_t j = i + 1; j < arr.size(); ++j) {\n            if (arr[i] > arr[j]) {\n                std::swap(arr[i], arr[j]);\n            }\n        }\n    }\n}`,
+            `#include <string>\n#include <map>\n\nint countCharacters(const std::string& text) {\n    std::map<char, int> counts;\n    for (char c : text) {\n        counts[c]++;\n    }\n    return counts.size();\n}`,
+            `class Rectangle {\nprivate:\n    int width, height;\npublic:\n    Rectangle(int w, int h) : width(w), height(h) {}\n    int area() { return width * height; }\n};`,
+            `#include <fstream>\n\nvoid writeFile(const std::string& filename) {\n    std::ofstream outFile(filename);\n    outFile << "Writing to a file in C++." << std::endl;\n    outFile.close();\n}`,
+            `template <typename T>\nT add(T a, T b) {\n    return a + b;\n}`,
+          ],
+          java: [
+            `public class HelloWorld {\n    public static void main(String[] args) {\n        System.out.println("Hello, World!");\n    }\n}`,
+            `class Solution {\n    public int findMax(int[] nums) {\n        int max = nums[0];\n        for (int i = 1; i < nums.length; i++) {\n            if (nums[i] > max) {\n                max = nums[i];\n            }\n        }\n        return max;\n    }\n}`,
+            `import java.util.ArrayList;\nimport java.util.List;\n\nclass DataProcessor {\n    private List<String> data = new ArrayList<>();\n\n    public void addData(String item) {\n        this.data.add(item);\n    }\n}`,
+            `interface Vehicle {\n    void start();\n    void stop();\n}\n\nclass Car implements Vehicle {\n    @Override\n    public void start() {\n        System.out.println("Car started.");\n    }\n\n    @Override\n    public void stop() {\n        System.out.println("Car stopped.");\n    }\n}`,
+            `try {\n    int result = 10 / 0;\n} catch (ArithmeticException e) {\n    System.err.println("Cannot divide by zero.");\n}`,
+            `new Thread(() -> {\n    System.out.println("Task is running in a new thread.");\n}).start();`,
+          ],
+          python: [
+            `def greet(name):\n    print(f"Hello, {name}!")\n\ngreet('World')`,
+            `def compute_average(numbers):\n    if not numbers:\n        return 0\n    return sum(numbers) / len(numbers)`,
+            `class Dog:\n    def __init__(self, name):\n        self.name = name\n\n    def bark(self):\n        return "Woof!"\n\nmy_dog = Dog("Rex")`,
+            `squares = [x**2 for x in range(10)]\nprint(squares)`,
+            `with open("data.txt", "w") as f:\n    f.write("Writing some data to a file.")`,
+            `def my_decorator(func):\n    def wrapper():\n        print("Something is happening before the function is called.")\n        func()\n        print("Something is happening after the function is called.")\n    return wrapper`,
+          ],
+          javascript: [
+            `function binarySearch(arr, el) {\n    let low = 0, high = arr.length - 1;\n    while (low <= high) {\n        let mid = Math.floor((low + high) / 2);\n        if (arr[mid] === el) return mid;\n        else if (arr[mid] < el) low = mid + 1;\n        else high = mid - 1;\n    }\n    return -1;\n}`,
+            `const fetchData = async () => {\n  try {\n    const res = await fetch('api/data');\n    const data = await res.json();\n    console.log(data);\n  } catch (err) {\n    console.error('Error:', err);\n  }\n};`,
+            `const numbers = [1, 2, 3, 4, 5];\nconst doubled = numbers.map(num => num * 2);\nconsole.log(doubled);`,
+            `class User {\n    constructor(name) {\n        this.name = name;\n    }\n\n    sayHi() {\n        alert(this.name);\n    }\n}`,
+            `const myPromise = new Promise((resolve, reject) => {\n    setTimeout(() => {\n        resolve("Promise resolved!");\n    }, 1000);\n});\n\nmyPromise.then(message => console.log(message));`,
+            `document.addEventListener('click', () => {\n    console.log('The document was clicked!');\n});`,
+          ],
+        };
+
+        // --- State Variables ---
+        let letterSpans = [];
+        let currentIndex = 0;
+        let timerInterval;
+        let timeLimit = 30; // Default time
+        let timeLeft = timeLimit;
+        let isGameRunning = false;
+        let correctChars = 0;
+        let typingMode = "words"; // 'words' or 'code'
+        let selectedLanguage = "all"; // 'all', 'pseudo', 'cpp', etc.
+        let isAppending = false; // For infinite mode
+
+        // --- Keyboard Guide Data ---
+        const keyMap = {
+          "`": "Backquote",
+          "~": "Backquote",
+          1: "1",
+          "!": "1",
+          2: "2",
+          "@": "2",
+          3: "3",
+          "#": "3",
+          4: "4",
+          $: "4",
+          5: "5",
+          "%": "5",
+          6: "6",
+          "^": "6",
+          7: "7",
+          "&": "7",
+          8: "8",
+          "*": "8",
+          9: "9",
+          "(": "9",
+          0: "0",
+          ")": "0",
+          "-": "Minus",
+          _: "Minus",
+          "=": "Equal",
+          "+": "Equal",
+          q: "q",
+          Q: "q",
+          w: "w",
+          W: "w",
+          e: "e",
+          E: "e",
+          r: "r",
+          R: "r",
+          t: "t",
+          T: "t",
+          y: "y",
+          Y: "y",
+          u: "u",
+          U: "u",
+          i: "i",
+          I: "i",
+          o: "o",
+          O: "o",
+          p: "p",
+          P: "p",
+          "[": "BracketLeft",
+          "{": "BracketLeft",
+          "]": "BracketRight",
+          "}": "BracketRight",
+          "\\": "Backslash",
+          "|": "Backslash",
+          a: "a",
+          A: "a",
+          s: "s",
+          S: "s",
+          d: "d",
+          D: "d",
+          f: "f",
+          F: "f",
+          g: "g",
+          G: "g",
+          h: "h",
+          H: "h",
+          j: "j",
+          J: "j",
+          k: "k",
+          K: "k",
+          l: "l",
+          L: "l",
+          ";": "Semicolon",
+          ":": "Semicolon",
+          "'": "Quote",
+          '"': "Quote",
+          z: "z",
+          Z: "z",
+          x: "x",
+          X: "x",
+          c: "c",
+          C: "c",
+          v: "v",
+          V: "v",
+          b: "b",
+          B: "b",
+          n: "n",
+          N: "n",
+          m: "m",
+          M: "m",
+          ",": "Comma",
+          "<": "Comma",
+          ".": "Period",
+          ">": "Period",
+          "/": "Slash",
+          "?": "Slash",
+          " ": "Space",
+          "\n": "Enter",
+        };
+        const shiftChars = '~!@#$%^&*()_+QWERTYUIOP{}|ASDFGHJKL:"ZXCVBNM<>?';
+
+        // --- Functions ---
+
+        function createKeyboardDOM() {
+          const layout = [
+            [
+              { id: "Backquote", val: "`" },
+              { id: "1", val: "1" },
+              { id: "2", val: "2" },
+              { id: "3", val: "3" },
+              { id: "4", val: "4" },
+              { id: "5", val: "5" },
+              { id: "6", val: "6" },
+              { id: "7", val: "7" },
+              { id: "8", val: "8" },
+              { id: "9", val: "9" },
+              { id: "0", val: "0" },
+              { id: "Minus", val: "-" },
+              { id: "Equal", val: "=" },
+              { id: "Backspace", val: "backspace", class: "backspace" },
+            ],
+            [
+              { id: "Tab", val: "tab", class: "tab" },
+              { id: "q", val: "q" },
+              { id: "w", val: "w" },
+              { id: "e", val: "e" },
+              { id: "r", val: "r" },
+              { id: "t", val: "t" },
+              { id: "y", val: "y" },
+              { id: "u", val: "u" },
+              { id: "i", val: "i" },
+              { id: "o", val: "o" },
+              { id: "p", val: "p" },
+              { id: "BracketLeft", val: "[" },
+              { id: "BracketRight", val: "]" },
+              { id: "Backslash", val: "\\", class: "backslash" },
+            ],
+            [
+              { id: "CapsLock", val: "caps", class: "caps" },
+              { id: "a", val: "a" },
+              { id: "s", val: "s" },
+              { id: "d", val: "d" },
+              { id: "f", val: "f" },
+              { id: "g", val: "g" },
+              { id: "h", val: "h" },
+              { id: "j", val: "j" },
+              { id: "k", val: "k" },
+              { id: "l", val: "l" },
+              { id: "Semicolon", val: ";" },
+              { id: "Quote", val: "'" },
+              { id: "Enter", val: "enter", class: "enter" },
+            ],
+            [
+              { id: "ShiftLeft", val: "shift", class: "shift" },
+              { id: "z", val: "z" },
+              { id: "x", val: "x" },
+              { id: "c", val: "c" },
+              { id: "v", val: "v" },
+              { id: "b", val: "b" },
+              { id: "n", val: "n" },
+              { id: "m", val: "m" },
+              { id: "Comma", val: "," },
+              { id: "Period", val: "." },
+              { id: "Slash", val: "/" },
+              { id: "ShiftRight", val: "shift", class: "shift" },
+            ],
+            [{ id: "Space", val: "", class: "space" }],
+          ];
+          let keyboardHTML = '<div class="keyboard">';
+          layout.forEach((row) => {
+            keyboardHTML += '<div class="key-row">';
+            row.forEach((key) => {
+              keyboardHTML += `<div class="key ${key.class || ""}" id="key-${
+                key.id
+              }">${key.val}</div>`;
+            });
+            keyboardHTML += "</div>";
+          });
+          keyboardHTML += "</div>";
+          keyboardContainer.innerHTML = keyboardHTML;
+        }
+
+        function generateWordStream(wordCount = 30) {
+          const stream = [];
+          for (let i = 0; i < wordCount; i++) {
+            stream.push(
+              WORD_BANK[Math.floor(Math.random() * WORD_BANK.length)]
+            );
+          }
+          return stream.join(" ");
+        }
+
+        function getNewTextChunk() {
+          let text;
+          if (typingMode === "code") {
+            if (selectedLanguage === "pseudo") {
+              text =
+                PSEUDO_CODE_SNIPPETS[
+                  Math.floor(Math.random() * PSEUDO_CODE_SNIPPETS.length)
+                ];
+            } else if (selectedLanguage === "all") {
+              const languages = Object.keys(CODE_SNIPPETS);
+              const randomLang =
+                languages[Math.floor(Math.random() * languages.length)];
+              const snippets = CODE_SNIPPETS[randomLang];
+              text = snippets[Math.floor(Math.random() * snippets.length)];
+            } else {
+              const snippets = CODE_SNIPPETS[selectedLanguage];
+              text = snippets[Math.floor(Math.random() * snippets.length)];
+            }
+          } else {
+            text = generateWordStream();
+            let includeCapitals = capitalsCheckbox.checked;
+            let includeNumbers = numbersCheckbox.checked;
+            let includeSymbols = symbolsCheckbox.checked;
+            const NUMBERS = "1234567890";
+            const SYMBOLS = '!@#$%^&*()_+-=[]{}|;:",.<>?/';
+
+            if (!includeCapitals) {
+              text = text.toLowerCase();
+            }
+
+            let textChars = text.split("");
+            if (includeNumbers) {
+              for (let i = 0; i < textChars.length * 0.1; i++) {
+                const randomIndex = Math.floor(
+                  Math.random() * textChars.length
+                );
+                if (textChars[randomIndex] !== " ")
+                  textChars[randomIndex] =
+                    NUMBERS[Math.floor(Math.random() * NUMBERS.length)];
+              }
+            }
+            if (includeSymbols) {
+              for (let i = 0; i < textChars.length * 0.1; i++) {
+                const randomIndex = Math.floor(
+                  Math.random() * textChars.length
+                );
+                if (textChars[randomIndex] !== " ")
+                  textChars[randomIndex] =
+                    SYMBOLS[Math.floor(Math.random() * SYMBOLS.length)];
+              }
+            }
+            if (includeCapitals) {
+              for (let i = 0; i < textChars.length * 0.1; i++) {
+                const randomIndex = Math.floor(
+                  Math.random() * textChars.length
+                );
+                if (textChars[randomIndex] !== " ")
+                  textChars[randomIndex] = textChars[randomIndex].toUpperCase();
+              }
+            }
+            text = textChars.join("");
+          }
+          return text;
+        }
+
+        function populateTextDisplay(text) {
+          textDisplayEl.innerHTML = "";
+          text.split("").forEach((character) => {
+            if (character === "\n") {
+              const newlineSpan = document.createElement("span");
+              newlineSpan.innerHTML = "↵"; // FIX: Use a visible character for newlines
+              newlineSpan.dataset.char = "\n";
+              textDisplayEl.appendChild(newlineSpan);
+              textDisplayEl.appendChild(document.createElement("br"));
+            } else {
+              const charSpan = document.createElement("span");
+              charSpan.innerText = character;
+              textDisplayEl.appendChild(charSpan);
+            }
+          });
+          letterSpans = Array.from(textDisplayEl.querySelectorAll("span"));
+        }
+
+        function appendText() {
+          const textChunk = "\n" + getNewTextChunk(); // Add newline for code mode separation
+          textChunk.split("").forEach((character) => {
+            if (character === "\n") {
+              const newlineSpan = document.createElement("span");
+              newlineSpan.innerHTML = "↵"; // FIX: Use a visible character for newlines
+              newlineSpan.dataset.char = "\n";
+              textDisplayEl.appendChild(newlineSpan);
+              textDisplayEl.appendChild(document.createElement("br"));
+            } else {
+              const charSpan = document.createElement("span");
+              charSpan.innerText = character;
+              textDisplayEl.appendChild(charSpan);
+            }
+          });
+          letterSpans = Array.from(textDisplayEl.querySelectorAll("span"));
+          isAppending = false;
+        }
+
+        function generateText() {
+          const text = getNewTextChunk();
+          populateTextDisplay(text);
+        }
+
+        function initializeGame() {
+          clearInterval(timerInterval);
+          document.removeEventListener("keydown", handleKeyPress);
+
+          isGameRunning = false;
+          timeLeft = timeLimit;
+          currentIndex = 0;
+          correctChars = 0;
+          isAppending = false;
+
+          timerEl.style.display = "block";
+          timerEl.innerText = timeLeft;
+          wpmEl.style.display = "none";
+          textDisplayEl.classList.remove("blurred");
+          textDisplayEl.scrollTop = 0; // Reset scroll on new game
+
+          generateText();
+          updateCursor();
+
+          document.addEventListener("keydown", handleKeyPress);
+        }
+
+        function handleKeyPress(e) {
+          const modifierKeys = [
+            "Shift",
+            "Control",
+            "Alt",
+            "Meta",
+            "Tab",
+            "Escape",
+            "CapsLock",
+          ];
+          if (modifierKeys.includes(e.key)) {
+            e.preventDefault();
+            return;
+          }
+
+          if (e.key === " " || e.key === "Enter") e.preventDefault();
+
+          if (e.key === "Backspace") {
+            e.preventDefault();
+            if (currentIndex > 0) {
+              currentIndex--;
+              letterSpans[currentIndex].classList.remove(
+                "correct",
+                "incorrect"
+              );
+              updateCursor();
+            }
+            return;
+          }
+
+          if (!isGameRunning && e.key.length === 1) startGame();
+
+          if (!isGameRunning || currentIndex >= letterSpans.length) return;
+
+          const currentSpan = letterSpans[currentIndex];
+          const expectedLetter =
+            currentSpan.dataset.char || currentSpan.innerText;
+          const typedKey = e.key === "Enter" ? "\n" : e.key;
+
+          if (typedKey === expectedLetter) {
+            currentSpan.classList.add("correct");
+            currentSpan.classList.remove("incorrect");
+            correctChars++;
+          } else {
+            currentSpan.classList.add("incorrect");
+            currentSpan.classList.remove("correct");
+          }
+
+          currentIndex++;
+
+          if (!isAppending && letterSpans.length - currentIndex < 50) {
+            isAppending = true;
+            appendText();
+          }
+
+          if (currentIndex < letterSpans.length) {
+            updateCursor();
+          }
+        }
+
+        function updateCursor() {
+          letterSpans.forEach((span) => span.classList.remove("current"));
+          if (currentIndex < letterSpans.length) {
+            const currentSpan = letterSpans[currentIndex];
+            currentSpan.classList.add("current");
+            const char = currentSpan.dataset.char || currentSpan.innerText;
+            updateKeyboardGuide(char);
+
+            // --- VERTICAL SCROLL LOGIC ---
+            const textDisplayRect = textDisplayEl.getBoundingClientRect();
+            const currentSpanRect = currentSpan.getBoundingClientRect();
+
+            if (
+              currentSpanRect.top < textDisplayRect.top ||
+              currentSpanRect.bottom > textDisplayRect.bottom
+            ) {
+              currentSpan.scrollIntoView({
+                block: "center",
+                behavior: "smooth",
+              });
+            }
+          } else {
+            updateKeyboardGuide(null);
+          }
+        }
+
+        function updateKeyboardGuide(char) {
+          if (typingMode !== "code") return;
+
+          document
+            .querySelectorAll(".key")
+            .forEach((el) => el.classList.remove("highlight"));
+
+          if (char === null) return;
+
+          const keyId = keyMap[char];
+          if (keyId) {
+            const keyEl = document.getElementById(`key-${keyId}`);
+            if (keyEl) keyEl.classList.add("highlight");
+
+            if (shiftChars.includes(char)) {
+              document
+                .getElementById("key-ShiftLeft")
+                ?.classList.add("highlight");
+              document
+                .getElementById("key-ShiftRight")
+                ?.classList.add("highlight");
+            }
+          }
+        }
+
+        function startGame() {
+          isGameRunning = true;
+          timerInterval = setInterval(() => {
+            timeLeft--;
+            timerEl.innerText = timeLeft;
+            if (timeLeft <= 0) {
+              endGame();
+            }
+          }, 1000);
+        }
+
+        function endGame() {
+          clearInterval(timerInterval);
+          isGameRunning = false;
+          document.removeEventListener("keydown", handleKeyPress);
+
+          const timeInMinutes = timeLimit / 60;
+          const grossWPM =
+            correctChars > 0 ? Math.round(correctChars / 5 / timeInMinutes) : 0;
+
+          wpmEl.innerText = `WPM: ${grossWPM}`;
+          timerEl.style.display = "none";
+          wpmEl.style.display = "block";
+          textDisplayEl.classList.add("blurred");
+          updateKeyboardGuide(null);
+        }
+
+        function handleTimeSelection(e) {
+          const selectedTime = e.target.dataset.time;
+          if (selectedTime) {
+            timeLimit = parseInt(selectedTime, 10);
+            timeButtons.forEach((btn) => btn.classList.remove("active"));
+            e.target.classList.add("active");
+            initializeGame();
+          }
+        }
+
+        function handleModeSelection(e) {
+          const selectedMode = e.target.dataset.mode;
+          if (selectedMode) {
+            typingMode = selectedMode;
+            modeButtons.forEach((btn) => btn.classList.remove("active"));
+            e.target.classList.add("active");
+
+            if (typingMode === "code") {
+              keyboardContainer.style.display = "block";
+              optionsEl.classList.add("disabled");
+              langSelectionEl.classList.remove("hidden");
+            } else {
+              keyboardContainer.style.display = "none";
+              optionsEl.classList.remove("disabled");
+              langSelectionEl.classList.add("hidden");
+            }
+            initializeGame();
+          }
+        }
+
+        function handleLanguageSelection(e) {
+          const lang = e.target.dataset.lang;
+          if (lang) {
+            selectedLanguage = lang;
+            langButtons.forEach((btn) => btn.classList.remove("active"));
+            e.target.classList.add("active");
+            initializeGame();
+          }
+        }
+
+        // --- Event Listeners ---
+        restartBtn.addEventListener("click", initializeGame);
+        timeButtons.forEach((button) =>
+          button.addEventListener("click", handleTimeSelection)
+        );
+        modeButtons.forEach((button) =>
+          button.addEventListener("click", handleModeSelection)
+        );
+        langButtons.forEach((button) =>
+          button.addEventListener("click", handleLanguageSelection)
+        );
+        capitalsCheckbox.addEventListener("change", initializeGame);
+        numbersCheckbox.addEventListener("change", initializeGame);
+        symbolsCheckbox.addEventListener("change", initializeGame);
+
+        // --- Initial Load ---
+        createKeyboardDOM();
+        initializeGame();
+      });
+    </script>
+  </body>
+</html>
